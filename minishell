@@ -1,0 +1,55 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>     // fork, exec
+#include <sys/wait.h>   // wait
+
+int main(void) {
+    char linea[1024];
+
+    while (1) {
+        printf("minishell> ");
+        fflush(stdout);
+
+        if (fgets(linea, sizeof(linea), stdin) == NULL) {
+            printf("\n");
+            break;
+        }
+        linea[strcspn(linea, "\n")] = '\0';
+
+        // si la línea está vacía, no hacemos nada y volvemos a pedir
+        if (strlen(linea) == 0) {
+            continue;
+        }
+
+        // --- NUEVO: partir la línea en palabras (comando + argumentos) ---
+        // exec necesita un array: {"ls", "-l", NULL}
+        char *args[64];           // hasta 64 palabras
+        int i = 0;
+        char *token = strtok(linea, " ");   // corta por espacios
+        while (token != NULL && i < 63) {
+            args[i++] = token;
+            token = strtok(NULL, " ");
+        }
+        args[i] = NULL;           // exec exige que el array acabe en NULL
+
+        // --- NUEVO: fork + exec + wait ---
+        pid_t pid = fork();       // clonamos el proceso
+
+        if (pid < 0) {
+            // fork falló
+            perror("fork");
+        } else if (pid == 0) {
+            // ESTAMOS EN EL HIJO: nos transformamos en el comando
+            execvp(args[0], args);
+            // si execvp vuelve, es que falló (comando no encontrado)
+            perror("execvp");
+            exit(1);
+        } else {
+            // ESTAMOS EN EL PADRE: esperamos a que el hijo termine
+            wait(NULL);
+        }
+    }
+
+    return 0;
+}
